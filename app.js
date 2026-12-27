@@ -87,6 +87,11 @@ function uberCard(d, u, w, goal) {
 }
 const setUber = (d, f) => setDay(d, x => { x.uberLog = f(x.uberLog || []); x.uber = Math.round(x.uberLog.reduce((a, e) => a + e.amount, 0) * 100) / 100; });
 const addUber = (d, amount, note) => { if (E.uberDays(c, today).includes(d) && amount > 0) setUber(d, l => [...l, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), amount: Math.round(amount * 100) / 100, note: note || '' }]); };
+function streakCard(d, dis) {
+  return (c.streaks || []).map(k => { const st = E.streakOf(c, S, k.id, today), ask = (z, off) => { const a = S.days[z]?.answers?.[k.id]; return `<div class="ask"><p>${h(`${k.question} ${z === today ? 'today' : `on ${fmt(z, { weekday: 'long', day: 'numeric', month: 'long' })}`}?`)}</p><div class="row"><button class="btn quiet" data-a="ans:${z}:${k.id}:no" aria-pressed="${a === 'no'}" ${off ? 'disabled' : ''}>No, add the day</button><button class="btn quiet" data-a="ans:${z}:${k.id}:yes" aria-pressed="${a === 'yes'}" ${off ? 'disabled' : ''}>Yes, reset</button></div></div>`; };
+    const y = E.addDays(d, -1), askY = d === today && y >= c.start && !S.days[y]?.answers?.[k.id];
+    return `<section class="panel"><div class="wh"><h2>${h(k.name)}</h2><span>Best ${st.best}</span></div><p class="count1"><b>${st.now}</b> ${st.now === 1 ? 'day' : 'days'}</p>${askY ? ask(y, dis) : ''}${ask(d, dis)}</section>`; }).join('');
+}
 function countCard(x, w, dis) {
   if (!c.counts?.length) return '';
   const T = w.targets.filter(t => t.count), sum = f => T.reduce((a, t) => a + f(t), 0);
@@ -124,6 +129,8 @@ function todayView(rep) {
     ${tick('t:clean', x.clean, 'Clean food', take > c.takeoutWeekly ? `Takeaway is at ${cents(take)}, over the ${money(c.takeoutWeekly)} weekly limit` : `Takeaway this week: ${cents(take)} of ${money(c.takeoutWeekly)}`, dis, take > c.takeoutWeekly ? 'bad' : '')}
     ${tick('t:walk', x.walk, '30 min walk', 'After dinner', dis)}${tick('t:bed', x.bed, `In bed by ${E.hhmm(E.bedTarget(c, d))}`, 'You can log this tomorrow morning', dis)}
     ${tick('t:sunday', x.sunday, 'Sunday exercise or padel', w.bonuses[0].done ? 'Weekly bonus earned' : 'Weekly bonus, +0.2. Padel counts any day.', dis, 'gold')}</div></section>
+  <section class="panel"><div class="wh"><h2>Spending</h2><span>${cents(E.spendDays(S).find(z => z.date === d)?.total || 0)} ${d === today ? 'today' : 'this day'}</span></div><button class="btn quiet" data-a="addexp">Add an expense</button></section>
+  ${streakCard(d, dis)}
   </div></div>`;
 }
 
@@ -155,22 +162,25 @@ const openD = new Set();
 
 /* ---------- money ---------- */
 function moneyView() {
-  const m = (today < c.start ? c.start : today).slice(0, 7), B = E.monthBudget(c, S, m), p = E.projection(c, S, today), bal = E.latestBalance(S), paid = S.progress.debtsPaid || {}, tx = E.liveTx(S).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (a.id < b.id ? 1 : -1));
+  const m = (today < c.start ? c.start : today).slice(0, 7), B = E.monthBudget(c, S, m), p = E.projection(c, S, today), bal = E.latestBalance(S), paid = S.progress.debtsPaid || {}, spend = E.spendDays(S), sumOf = ds => Math.round(spend.filter(z => ds.includes(z.date)).reduce((a, z) => a + z.total, 0) * 100) / 100;
+  const dayRows = z => `<div class="dayh"><b>${z.date === today ? 'Today' : fmt(z.date)}</b><span>${money(z.total, 2)}</span></div>${z.items.map(t => { const cat = c.budget.find(b => b.id === t.cat)?.name || t.cat; return `<div class="line"><span><b>${h(t.name || cat)}</b><small>${t.name && t.name !== cat ? `${h(cat)}, ` : ''}${h(t.account)}${t.takeout ? ', takeaway' : ''}</small></span><span>${money(t.amount, 2)}</span><button class="btn quiet" data-a="deltx:${t.id}">${confirmId === t.id ? 'Tap to delete' : 'Delete'}</button></div>`; }).join('')}`;
   const total = E.budgetTotal(c), spent = B.reduce((a, b) => a + b.spent, 0), wk = E.weekDates(c, Math.max(0, E.weekNo(c, today < c.start ? c.start : today > c.end ? c.end : today))), take = E.takeoutIn(S, wk);
   return `<h1>Money<small>${fmt(m + '-01', { month: 'long', year: 'numeric' })}</small></h1><div class="cols"><div>
+  <section class="panel"><h2>Add an expense</h2><form data-f="tx" class="form"><label class="field wide">Expense name<input name="name" maxlength="60" placeholder="Lunch, petrol, haircut" autocomplete="off" required></label><label class="field">Amount<span class="cash">$<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></span></label>
+   <label class="field">Date<input type="date" name="date" value="${today < c.start ? c.start : today}" min="${c.start}" required></label>
+   <label class="field">Category<select name="cat">${c.budget.filter(b => !b.fixed).concat(c.budget.filter(b => b.fixed)).map(b => `<option value="${b.id}">${h(b.name)}</option>`).join('')}</select></label>
+   <label class="field">Account<select name="account">${c.accounts.map(a => `<option>${h(a)}</option>`).join('')}</select></label>
+   <label class="check"><input type="checkbox" name="takeout"> Takeaway or dine-in</label><button class="btn">Add expense</button></form><p class="dim">Takeaway this week: ${cents(take)} of ${money(c.takeoutWeekly)}.</p></section>
+  <section class="panel"><h2>Daily spending</h2>${spend.length ? `<div class="tiles"><p><b>${cents(sumOf([today]))}</b>Today</p><p><b>${cents(sumOf(wk))}</b>This week</p><p><b>${cents(Math.round(spent * 100) / 100)}</b>This month</p></div>${spend.slice(0, 7).map(dayRows).join('')}${spend.length > 7 ? `<details data-k="older" ${openD.has('older') ? 'open' : ''}><summary>Earlier days</summary>${spend.slice(7).map(dayRows).join('')}</details>` : ''}` : '<p class="dim">Nothing yet. Add an expense or mark a bill as paid.</p>'}</section>
   <section class="panel"><h2>Visa fund</h2>${bar((bal?.amount || 0) / c.savingsTarget)}<p>${bal ? `${cents(bal.amount)} of ${money(c.savingsTarget)}, as of ${fmt(bal.date)}.` : 'Add your ANZ balance and next payday to see if you are on pace.'}</p>
    ${p ? `<p class="${p.gap >= 0 ? 'good' : 'warn'}">${p.gap >= 0 ? `On pace to finish about ${money(p.gap)} over target.` : `On pace to finish about ${money(-p.gap)} short.`}</p><p class="dim">Counts ${p.pays} ${p.pays === 1 ? 'payday' : 'paydays'} at ${money(p.perPay)} left after budget, ${money(p.uberLeft)} more from Uber, less ${money(p.debts)} in debts. Tax on Uber is not included.</p>` : ''}
    <form data-f="balance" class="row"><label class="field">ANZ balance<span class="cash">$<input name="amount" type="number" inputmode="decimal" step="0.01" required></span></label><button class="btn">Save balance</button></form>
    <label class="field">Next payday<input type="date" data-i="payday" value="${c.nextPayday || ''}"></label></section>
-  <section class="panel"><h2>Add spending</h2><form data-f="tx" class="form"><label class="field">Amount<span class="cash">$<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></span></label>
-   <label class="field">Category<select name="cat">${c.budget.filter(b => !b.fixed).concat(c.budget.filter(b => b.fixed)).map(b => `<option value="${b.id}">${h(b.name)}</option>`).join('')}</select></label>
-   <label class="field">Account<select name="account">${c.accounts.map(a => `<option>${h(a)}</option>`).join('')}</select></label><label class="field">Date<input type="date" name="date" value="${today < c.start ? c.start : today}" min="${c.start}" required></label>
-   <label class="check"><input type="checkbox" name="takeout"> Takeaway or dine-in</label><button class="btn">Add spending</button></form><p class="dim">Takeaway this week: ${cents(take)} of ${money(c.takeoutWeekly)}.</p></section>
   <section class="panel"><h2>Debts</h2>${c.debts.map(d => `<div class="line ${paid[d.id] ? 'off' : d.due < today ? 'late' : ''}"><span><b>${h(d.name)}</b><small>${paid[d.id] ? 'Paid' : d.due < today ? `Overdue, ${fmt(d.due)}` : `Due ${fmt(d.due)}`}</small></span><span>${money(d.amount, 2)}</span><button class="btn quiet" data-a="debt:${d.id}">${paid[d.id] ? 'Undo' : 'Mark paid'}</button></div>`).join('')}<details data-k="debt" ${openD.has('debt') ? 'open' : ''}><summary>Add a debt</summary><form data-f="debt" class="form"><label class="field">Name<input name="name" required maxlength="60"></label><label class="field">Amount<span class="cash">$<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></span></label><label class="field">Due<input type="date" name="due" required></label><button class="btn">Add debt</button></form></details></section></div>
   <div><section class="panel"><h2>Budget</h2><p>${cents(Math.round(spent * 100) / 100)} of ${money(total, 2)} this month.</p>${bar(spent / total, spent > total ? 'over' : '')}
    ${B.filter(b => !b.fixed).map(b => `<div class="work"><div class="wh"><b>${h(b.name)}</b><span>${b.left < 0 ? `${cents(-b.left)} over` : `${cents(b.left)} left`}</span></div>${bar(b.spent / b.monthly, b.left < 0 ? 'over' : '')}</div>`).join('')}
    <h3>Bills</h3>${B.filter(b => b.fixed).map(b => `<div class="line ${b.spent >= b.monthly ? 'off' : ''}"><span><b>${h(b.name)}</b>${b.spent > b.monthly ? `<small class="warn">${cents(Math.round((b.spent - b.monthly) * 100) / 100)} over budget</small>` : b.spent && b.left > 0 ? `<small>${cents(b.spent)} paid</small>` : ''}</span><span>${money(b.monthly, 2)}</span>${b.left > 0 ? `<button class="btn quiet" data-a="bill:${b.id}" ${today < c.start ? 'disabled' : ''}>Mark paid</button>` : '<em>Paid</em>'}</div>`).join('')}</section>
-  <section class="panel"><h2>Recent spending</h2>${tx.length ? tx.slice(0, 15).map(t => `<div class="line"><span><b>${h(c.budget.find(b => b.id === t.cat)?.name || t.cat)}</b><small>${fmt(t.date)}, ${h(t.account)}${t.takeout ? ', takeaway' : ''}</small></span><span>${money(t.amount, 2)}</span><button class="btn quiet" data-a="deltx:${t.id}">${confirmId === t.id ? 'Tap to delete' : 'Delete'}</button></div>`).join('') : '<p class="dim">Nothing yet. Add spending or mark a bill as paid.</p>'}</section></div></div>`;
+</div></div>`;
 }
 
 /* ---------- status ---------- */
@@ -211,6 +221,8 @@ const act = {
   y: k => setDay(E.addDays(today, -1), x => { if (k === 'isha') x.prayers = { ...x.prayers, isha: !x.prayers?.isha }; else x.bed = !x.bed; }),
   off: () => { const w = E.isWorkday(c, S, view); setDay(view, x => { x.off = w; }); },
   order: v => setDay(view, x => { x.gymFirst = !!v; }), gymdef: v => setConfig(x => { x.gymFirst = !!v; }),
+  ans: (d, k, v) => { if (d < c.start || d > today || E.diffDays(d, today) > 2) return; const was = S.days[d]?.answers?.[k]; setDay(d, x => { x.answers = { ...x.answers, [k]: was === v ? null : v }; }); if (was !== v) toast(v === 'no' ? 'Day added' : 'Counter reset. Start again tomorrow.'); },
+  addexp: () => { act.tab('money'); $('form[data-f=tx] [name=name]')?.focus(); },
   app: (k, n) => setDay(view, x => { x.counts = { ...x.counts, [k]: Math.max(0, (x.counts?.[k] || 0) + +n) }; }),
   sleep: n => setDay(view, x => { x.sleepH = x.sleepH ? Math.min(12, Math.max(0, x.sleepH + +n)) : +n > 0 ? 6 : 0; }),
   pick: k => { projectPick = k; render(); },
@@ -222,8 +234,8 @@ const act = {
   step: (b, i) => setProgress(p => { const x = (p.bosses ||= {})[b] ||= {}; x.steps = { ...x.steps, [i]: !x.steps?.[i] }; }),
   cnt: (b, k, n) => setProgress(p => { const x = (p.bosses ||= {})[b] ||= {}; x.counts = { ...x.counts, [k]: Math.max(0, (x.counts?.[k] || 0) + +n) }; }),
   debt: id => setProgress(p => { p.debtsPaid = { ...p.debtsPaid, [id]: !p.debtsPaid?.[id] }; }),
-  bill: id => { const b = E.monthBudget(c, S, today.slice(0, 7)).find(x => x.id === id); addTx({ date: today, amount: b.left, cat: id, account: c.accounts[0] }); toast(`${b.name} marked paid`); },
-  deltx: id => { if (confirmId !== id) { confirmId = id; render(); return; } confirmId = null; const t = S.tx.find(x => x.id === id); mutate(() => DB.save('tx', id, { ...t, deleted: true })); toast('Spending deleted'); },
+  bill: id => { const b = E.monthBudget(c, S, today.slice(0, 7)).find(x => x.id === id); addTx({ date: today, name: b.name, amount: b.left, cat: id, account: c.accounts[0] }); toast(`${b.name} marked paid`); },
+  deltx: id => { if (confirmId !== id) { confirmId = id; render(); return; } confirmId = null; const t = S.tx.find(x => x.id === id); mutate(() => DB.save('tx', id, { ...t, deleted: true })); toast('Expense deleted'); },
   office: i => setConfig(x => { x.work.days = x.work.days.includes(+i) ? x.work.days.filter(d => d !== +i) : [...x.work.days, +i]; }),
   drive: i => setConfig(x => { x.driveDays = x.driveDays.includes(+i) ? x.driveDays.filter(d => d !== +i) : [...x.driveDays, +i]; }), asr: n => setConfig(x => { x.asrShadow = +n; }),
   rem: k => setConfig(x => { x.reminders = { ...x.reminders, [k]: x.reminders?.[k] === false }; }),
@@ -244,7 +256,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target.dataset.f, d = Object.fromEntries(new FormData(e.target)); document.activeElement?.blur();
   if (f === 'balance') setProgress(p => { p.balances = [...(p.balances || []).filter(b => b.date !== today), { date: today, amount: Number(d.amount) }]; });
-  if (f === 'tx') { addTx({ date: d.date, amount: Math.round(Number(d.amount) * 100) / 100, cat: d.cat, account: d.account, takeout: !!d.takeout }); toast('Spending added'); }
+  if (f === 'tx') { addTx({ date: d.date, name: d.name.trim(), amount: Math.round(Number(d.amount) * 100) / 100, cat: d.cat, account: d.account, takeout: !!d.takeout }); toast('Expense added'); }
   if (f === 'uber') addUber(e.target.dataset.day, Number(d.amount), d.note?.trim());
   if (f === 'debt') setConfig(x => { x.debts = [...x.debts, { id: 'd' + Date.now().toString(36), name: d.name.trim(), amount: Math.round(Number(d.amount) * 100) / 100, due: d.due }].sort((a, b) => a.due < b.due ? -1 : 1); });
   if (f === 'signin') { try { await DB.signIn(d.email.trim(), d.password); msg = {}; } catch (x) { msg.auth = x.message; } render(); }

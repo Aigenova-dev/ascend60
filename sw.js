@@ -1,4 +1,4 @@
-const CACHE = 'ascend60-v6';
+const CACHE = 'ascend60-v7';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'engine.js', 'config.js', 'manifest.webmanifest', 'fonts/inter.woff2', 'icons/180.png', 'icons/192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ascend60-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));

@@ -259,6 +259,19 @@ export function remindersFor(c, S, date) {
 }
 export const dueReminders = (c, S, date, min, window = 20) => remindersFor(c, S, date).filter(r => min >= r.at && min < r.at + window);
 
+/* ---------- yes or no streaks: "no" adds a day, "yes" resets, no answer leaves the count alone ---------- */
+export function streakOf(c, S, id, today) {
+  let now = 0, best = 0, total = 0, missed = 0;
+  for (const d of allDates(c).filter(d => d <= today)) { const a = day(S, d).answers?.[id];
+    if (a === 'no') { now++; total++; best = Math.max(best, now); } else if (a === 'yes') now = 0; else if (d < today) missed++; }
+  return { now, best, total, missed };
+}
+/* ---------- spending by day, newest first ---------- */
+export function spendDays(S) {
+  const m = new Map(); for (const t of liveTx(S)) m.set(t.date, [...(m.get(t.date) || []), t]);
+  return [...m].sort((a, b) => a[0] < b[0] ? 1 : -1).map(([date, items]) => ({ date, items: items.sort((a, b) => a.id < b.id ? 1 : -1), total: r2(items.reduce((a, t) => a + num(t.amount), 0)) }));
+}
+
 /* ---------- titles ---------- */
 export function titles(c, S, today) {
   const ds = allDates(c).filter(d => d <= today), run = f => { let b = 0, n = 0; ds.forEach(d => { n = f(day(S, d), d) ? n + 1 : 0; b = Math.max(b, n); }); return b; };
