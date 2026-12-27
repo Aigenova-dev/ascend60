@@ -62,7 +62,7 @@ export const bedTarget = (c, d) => prayerTimes(c, d).isha < 22 * 60 ? 22 * 60 : 
 
 /* ---------- lookups ---------- */
 const day = (S, d) => S.days[d] || {};
-export const isLogged = x => !!x && (Object.values(x.prayers || {}).some(Boolean) || Object.values(x.hours || {}).some(h => h > 0)
+export const isLogged = x => !!x && (Object.values(x.prayers || {}).some(Boolean) || Object.values(x.hours || {}).some(h => h > 0) || Object.values(x.counts || {}).some(n => n > 0)
   || ['tahajjud', 'stretch', 'walk', 'wake', 'bed', 'clean', 'gym', 'sunday', 'challenge', 'penaltyDone'].some(k => x[k]) || num(x.sleepH) > 0 || num(x.uber) > 0);
 export const liveTx = S => S.tx.filter(t => !t.deleted);
 export const takeoutIn = (S, dates) => r2(liveTx(S).filter(t => t.takeout && dates.includes(t.date)).reduce((a, t) => a + num(t.amount), 0));
@@ -107,6 +107,7 @@ export function weekStatus(c, S, w) {
   const dates = weekDates(c, w), last = dates[dates.length - 1], hrs = k => sumDays(S, dates, x => x.hours?.[k]);
   const t = [{ id: 'gym', label: 'Gym sessions', value: dates.filter(d => day(S, d).gym).length, target: 3, unit: '' }];
   for (const [k, p] of Object.entries(c.projects)) if (p.weekly) t.push({ id: k, label: p.name, value: hrs(k), target: p.weekly, unit: 'h', waived: bossDown(S, k, last) });
+  for (const k of c.counts || []) t.push({ id: k.id, label: k.name, value: sumDays(S, dates, x => x.counts?.[k.id]), target: k.weekly, unit: '', count: true });
   const uber = sumDays(S, dates, x => x.uber);
   t.push({ id: 'uber', label: 'Uber earnings', value: uber, target: c.uber.weekly, unit: '$' });
   t.forEach(x => { x.done = !!x.waived || x.value >= x.target; });
@@ -211,9 +212,10 @@ export function dayPlan(c, S, d) {
     const e = c.work.end;
     if (gym) add(e + 30, 'Gym');
     if (drive) add(e + (gym ? 105 : 30), 'Uber');
-    if (drive) add(1305, 'Dinner done, 30 min walk'); else { add(e + (gym ? 105 : 30), 'Dinner'); add(e + (gym ? 150 : 75), '30 min walk'); if (!gym) add(1185, 'Free, or catch up'); }
+    if (drive) add(1305, 'Dinner done, 30 min walk'); else { add(e + (gym ? 105 : 30), 'Dinner'); add(e + (gym ? 150 : 75), '30 min walk'); if (!gym) add(1185, c.counts?.length ? 'Job applications' : 'Free, or catch up'); }
   } else {
     add(390, wkend ? (dow(d) === 6 ? '3 project hours, Derma Desk first' : '4 project hours, one on each') : `1 hour on ${focus}`);
+    if (!wkend && c.counts?.length) add(570, 'Job applications');
     if (gym) add(600, 'Gym'); if (drive) add(690, 'Uber, lunch into afternoon');
     if (dow(d) === 0) add(990, 'Exercise or padel for the bonus');
     add(1140, 'Dinner'); add(1185, '30 min walk');
@@ -243,6 +245,8 @@ export function remindersFor(c, S, date) {
   if (first) add('gymAm', 'work', 332, 'Gym first', 'Go now. Work hours come after.', x.gym);
   if (gymDay && (work || !first)) add('gym', 'work', work ? c.work.end + 5 : 595, first ? 'Gym is still open' : 'Gym day', 'Three sessions clear the weekly gate.', x.gym);
   add('visa', 'work', late ? 1105 : 1140, `${c.projects.visa.name}: ${Math.round(num(h.visa) * 60)} of 60 minutes`, 'Start the timer and finish the hour.', (busy && !late) || visaDone);
+  const apps = weekStatus(c, S, weekNo(c, date)).targets.filter(z => z.count && !z.done);
+  if (!drive && !gymDay) add('apps', 'work', work ? 1185 : 570, 'Job applications', `Still to send this week: ${apps.map(z => `${z.target - z.value} ${z.label}`).join(', ')}.`, !apps.length);
   add('walk', 'evening', busy ? 1305 : late ? 1260 : 1215, 'Walk now', '30 minutes after dinner.', x.walk);
   const open = G.filter(g => !g.done), base = dayScore(c, S, date).base;
   add('last', 'evening', 1290, `${open.length} ${open.length === 1 ? 'goal' : 'goals'} open`, base < 0.5 ? `You are at ${base}. Under 0.5 means a penalty quest tomorrow.` : `You are at ${base}. Still open: ${open.slice(0, 3).map(g => g.label).join(', ')}.`, !open.length);

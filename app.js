@@ -38,21 +38,33 @@ function moment(title, body, tone) { const d = $('#moment'); d.className = tone;
 /* ---------- pieces ---------- */
 const bar = (v, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.min(100, Math.max(0, v * 100))}%"></i></div>`;
 const tick = (a, on, label, sub = '', dis = false, cls = '') => `<button class="tick ${on ? 'on' : ''} ${cls}" data-a="${a}" aria-pressed="${!!on}" ${dis ? 'disabled' : ''}><span class="box" aria-hidden="true"></span><span><b>${h(label)}</b>${sub ? `<small>${h(sub)}</small>` : ''}</span></button>`;
-function stairs(level, pace) {
-  let s = ''; for (let i = 1; i <= 60; i++) { const ht = 10 + i * 1.15 + Math.floor(i / 10) * 3, f = Math.min(1, Math.max(0, level - i + 1)), x = (i - 1) * 6, big = i % 10 === 0;
-    s += `<rect x="${x}" y="${98 - ht}" width="4.6" height="${ht}" class="${big ? 'st big' : 'st'}"/>`; if (f > 0) s += `<rect x="${x}" y="${98 - ht * f}" width="4.6" height="${ht * f}" class="${big ? 'sf big' : 'sf'}"/>`; }
-  const px = Math.min(359, (Math.min(60, pace) - 0.5) * 6); s += `<path class="pace" d="M${px - 3.5} 105l3.5-5 3.5 5z"/>`;
-  return `<svg class="stairs" viewBox="0 0 360 106" role="img" aria-label="Level ${level} of 60. On pace would be level ${n1(pace)}.">${s}</svg>`;
+// Original abstract scenes, one per project. Decoration only.
+const scenes = {
+  visa: ['#7a1f3d', '#1b2a6b', '<circle cx="300" cy="150" r="105" fill="#fff" opacity=".1"/><path d="M-10 190C90 40 230 30 410 90" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 12" stroke-linecap="round" opacity=".8"/><circle cx="62" cy="121" r="7" fill="#fff"/><circle cx="330" cy="66" r="7" fill="#fff"/>'],
+  derma: ['#0b6b5f', '#0c2b45', '<g fill="none" stroke="#fff" stroke-width="2" opacity=".55"><circle cx="300" cy="90" r="22"/><circle cx="300" cy="90" r="48"/><circle cx="300" cy="90" r="78"/><circle cx="300" cy="90" r="112"/></g><circle cx="300" cy="90" r="9" fill="#fff"/>'],
+  coursera: ['#1f4fb8', '#27104d', '<g fill="#fff"><path d="M210 170h190v40H210z" opacity=".14"/><path d="M245 130h155v40H245z" opacity=".22"/><path d="M280 90h120v40H280z" opacity=".32"/><path d="M315 50h85v40h-85z" opacity=".45"/></g>'],
+  youtube: ['#c2410c', '#5b0f2e', '<g fill="#fff"><rect x="220" y="96" width="78" height="54" rx="9" opacity=".22"/><rect x="248" y="58" width="104" height="70" rx="11" opacity=".3"/><rect x="306" y="96" width="120" height="84" rx="13" opacity=".42"/></g>'],
+  vermit: ['#8a6a00', '#1c2418', '<g fill="#fff" opacity=".55"><path d="M222 118h10v52h-10zM252 92h10v58h-10zM282 104h10v40h-10zM312 60h10v66h-10zM342 38h10v58h-10zM372 22h10v50h-10z"/></g><path d="M215 160C260 120 300 130 390 34" fill="none" stroke="#fff" stroke-width="3"/>'],
+  savings: ['#14703a', '#0a2540', '<g fill="#fff"><ellipse cx="318" cy="158" rx="58" ry="15" opacity=".25"/><ellipse cx="318" cy="134" rx="58" ry="15" opacity=".35"/><ellipse cx="318" cy="110" rx="58" ry="15" opacity=".45"/><ellipse cx="318" cy="86" rx="58" ry="15" opacity=".6"/></g>'],
+  uber: ['#3a3f4b', '#101319', '<path d="M250 210L316 40h16l66 170z" fill="#fff" opacity=".16"/><path d="M324 52v18M324 88v26M324 134v34" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>'],
+  omer: ['#5b21b6', '#14213d', '<g stroke="#fff" stroke-width="2" opacity=".6"><path d="M240 60l70 50 62-60M310 110l-44 58M310 110l70 46"/></g><g fill="#fff"><circle cx="240" cy="60" r="8"/><circle cx="310" cy="110" r="13"/><circle cx="372" cy="50" r="8"/><circle cx="266" cy="168" r="8"/><circle cx="380" cy="156" r="8"/></g>'],
+};
+const art = k => { const [a, b, m] = scenes[k] || scenes.omer; return `<svg class="art" viewBox="0 0 400 200" preserveAspectRatio="xMaxYMid slice" style="background:linear-gradient(120deg,${b},${a})" aria-hidden="true">${m}</svg>`; };
+const shade = v => v >= 0.95 ? 4 : v >= 0.75 ? 3 : v >= 0.5 ? 2 : v > 0 ? 1 : 0;
+function grid(rep) {
+  const hist = Object.fromEntries(rep.hist.map(x => [x.date, x]));
+  return `<div class="graph"><div class="gd" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span><span>Sun</span></div><div class="gg">${E.allDates(c).map(d => { const x = hist[d], b = x?.base || 0; return `<button data-a="goto:${d}" class="q${shade(b)} ${d === today ? 'cur' : ''} ${x && d < today && b < 0.5 ? 'miss' : ''}" ${d > today ? 'disabled' : ''} title="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}" aria-label="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}"></button>`; }).join('')}</div></div>
+  <div class="legend"><span>${rep.hist.filter(x => x.base >= 0.5).length} of 63 days past the line</span><span>Less <i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i> More</span></div>`;
 }
 const syncLabel = () => ({ local: 'Saved on this device only', saved: 'Synced', syncing: 'Syncing', offline: 'Offline, saved on this device', signedOut: 'Sign in to sync' }[DB.sync.state]);
 function hero(rep) {
-  const day = Math.min(E.totalDays(c), Math.max(0, E.dayNo(c, today))), pace = 1 + Math.max(0, day - 1) * 59 / 63, [i, f] = n1(rep.level).split('.'), started = today >= c.start;
-  return `<header class="hero"><div class="lv"><span class="lvn">${i}</span>${f ? `<span class="lvf">.${f}</span>` : ''}<div class="lvm"><b>Level, rank ${rep.rank}</b><span>${!started ? `Starts ${fmt(c.start)}` : today > c.end ? 'Challenge finished' : `Day ${day} of ${E.totalDays(c)}`}</span></div></div>
-  ${stairs(rep.level, pace)}
+  const day = Math.min(E.totalDays(c), Math.max(0, E.dayNo(c, today))), pace = 1 + Math.max(0, day - 1) * 59 / 63, at = l => Math.min(100, Math.max(0, l / 60 * 100));
+  return `<header class="hero"><div class="lv"><h2><span>Level</span> <b class="lvn">${n1(rep.level)}</b></h2><span class="tag">Rank ${rep.rank}</span><span class="day">${today < c.start ? `Starts ${fmt(c.start)}` : today > c.end ? 'Challenge finished' : `Day ${day} of ${E.totalDays(c)}`}</span></div>
+  <div class="climb" role="img" aria-label="Level ${n1(rep.level)} of 60. On pace would be level ${n1(pace)}."><i style="width:${at(rep.level)}%"></i><u style="left:${at(pace)}%"></u></div>
   <p class="need">${rep.reached ? 'Level 60 reached. Everything from here is prestige.' : today > c.end ? `You finished at level ${n1(rep.level)}.` : rep.need > 1.2 ? `Level 60 now needs ${rep.need} a day. Out of reach without a big run, so chase the highest level you can.` : `Average ${rep.need} a day from here reaches level 60.`}</p></header>`;
 }
 const iconPaths = { today: 'M5 12l4 4 10-10M4 20h16', gate: 'M5 21V9a7 7 0 0 1 14 0v12M9 21v-9a3 3 0 0 1 6 0v9', bosses: 'M12 3l7 4v5c0 5-3 7.500-7 9-4-1.500-7-4-7-9V7z M9 11h.01M15 11h.01M9.500 15h5', money: 'M4 7h16v11H4zM4 11h16M8 15h3', status: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c0-4 3-6 7-6s7 2 7 6' };
-const nav = () => `<nav aria-label="Main">${[['today', 'Today'], ['gate', 'Gate'], ['bosses', 'Bosses'], ['money', 'Money'], ['status', 'Status']].map(([k, l]) => `<button data-a="tab:${k}" ${tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[k]}"/></svg>${l}</button>`).join('')}</nav>`;
+const nav = () => `<nav aria-label="Main"><span class="brand">Ascend 60</span>${[['today', 'Today'], ['gate', 'Gate'], ['bosses', 'Bosses'], ['money', 'Money'], ['status', 'Status']].map(([k, l]) => `<button data-a="tab:${k}" ${tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[k]}"/></svg>${l}</button>`).join('')}</nav>`;
 
 /* ---------- today ---------- */
 function mins(x) { return Math.round((x || 0) * 60); }
@@ -75,6 +87,15 @@ function uberCard(d, u, w, goal) {
 }
 const setUber = (d, f) => setDay(d, x => { x.uberLog = f(x.uberLog || []); x.uber = Math.round(x.uberLog.reduce((a, e) => a + e.amount, 0) * 100) / 100; });
 const addUber = (d, amount, note) => { if (E.uberDays(c, today).includes(d) && amount > 0) setUber(d, l => [...l, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), amount: Math.round(amount * 100) / 100, note: note || '' }]); };
+function countCard(x, w, dis) {
+  if (!c.counts?.length) return '';
+  const T = w.targets.filter(t => t.count), sum = f => T.reduce((a, t) => a + f(t), 0);
+  return `<section class="panel"><div class="wh"><h2>Job applications</h2><span>${sum(t => t.value)} of ${sum(t => t.target)} this week</span></div>${T.map(t => `<div class="job"><span><b>${h(t.label)}</b><small>${t.value} of ${t.target}</small></span><button class="btn quiet" data-a="app:${t.id}:-1" ${dis || !x.counts?.[t.id] ? 'disabled' : ''} aria-label="One less, ${h(t.label)}">−</button><button class="btn quiet" data-a="app:${t.id}:1" ${dis ? 'disabled' : ''} aria-label="One more, ${h(t.label)}">+</button>${bar(t.value / t.target)}</div>`).join('')}</section>`;
+}
+function billboard(d, x, ch, dis) {
+  const t = S.progress.timer, on = t?.project === ch.focus;
+  return `<section class="bill">${art(ch.focus)}<div class="bt"><h2>${h(ch.title)}</h2><p>${h(ch.task)}</p><div class="row">${on ? `<button class="btn stop" data-a="stop">Stop timer</button>` : `<button class="btn" data-a="start:${ch.focus}" ${dis || t || d !== today ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l12-7.500z"/></svg>Start ${h(c.projects[ch.focus].name)}</button>`}<button class="btn glass ${x.challenge ? 'done' : ''}" data-a="t:challenge" aria-pressed="${!!x.challenge}" ${dis ? 'disabled' : ''}>${x.challenge ? 'Beaten' : 'Mark as beaten'}</button></div></div></section>`;
+}
 function todayView(rep) {
   const lim = today < c.start ? c.start : today > c.end ? c.end : today; view = view && view >= c.start && view <= lim ? view : lim;
   const d = view, x = S.days[d] || {}, dis = today < c.start || E.diffDays(d, today) > 2, G = E.dailyGoals(c, S, d), sc = E.dayScore(c, S, d), g = id => G.find(z => z.id === id);
@@ -85,15 +106,16 @@ function todayView(rep) {
   const nextP = d === today ? E.PRAYERS.find(p => t[p] > now.min) : null;
   return `<div class="daynav"><button class="btn quiet" data-a="day:-1" ${d <= c.start ? 'disabled' : ''} aria-label="Previous day">‹</button><h1>${d === today ? 'Today' : fmt(d, { weekday: 'long' })}<small>${fmt(d, { day: 'numeric', month: 'long' })}</small></h1><button class="btn quiet" data-a="day:1" ${d >= lim ? 'disabled' : ''} aria-label="Next day">›</button></div>
   ${today < c.start ? `<p class="note">This is a preview of day 1. Logging opens on ${fmt(c.start)}.</p>` : dis ? '<p class="note">Days lock after 48 hours. This one is read-only.</p>' : ''}
+  ${billboard(d, x, ch, dis)}
   ${setup.length ? `<section class="panel"><h2>Finish setting up</h2>${setup.map(([l, w, k]) => `<div class="line"><span><b>${l}</b><small>${w}</small></span><button class="btn quiet" data-a="tab:${k}">Open</button></div>`).join('')}</section>` : ''}
   <section class="score"><div class="sh"><b>${n1(sc.base)}${sc.bonus ? ` <em>+${sc.bonus}</em>` : ''}</b><span>of 1 level earned</span></div><div class="dbar"><i style="width:${sc.base * 100}%"></i><u></u></div><p>${sc.base >= 1 ? 'Full level earned.' : sc.base >= 0.5 ? 'Past the penalty line.' : 'Finish under the halfway line and tomorrow brings a penalty quest.'}</p></section>
   ${pen ? `<section class="panel danger"><h2>Penalty quest</h2>${tick('t:penaltyDone', x.penaltyDone, pen, x.penaltyDone ? 'Paid.' : 'Skip it and you lose half a level.', dis)}</section>` : ''}
   ${askY ? `<section class="panel"><h2>Close yesterday</h2><div class="grid2">${tick('y:isha', yx.prayers?.isha, 'Isha', fmt(y))}${tick('y:bed', yx.bed, `In bed by ${E.hhmm(E.bedTarget(c, y))}`, fmt(y))}</div></section>` : ''}
   <details class="panel plan" data-k="plan" ${openD.has('plan') ? 'open' : ''}><summary>${nextUp ? `Next: ${E.hhmm(nextUp.at)}, ${h(nextUp.label)}` : 'Plan for the day'}</summary>${plan.map(z => `<p class="mark ${z === nextUp ? 'cur' : ''}"><span class="wd">${E.hhmm(z.at)}</span>${h(z.label)}</p>`).join('')}${isGym && !dis ? `<div class="chips" role="group" aria-label="Order for this gym day"><button class="chip" data-a="order:1" aria-pressed="${E.gymFirst(c, S, d)}">Gym first</button><button class="chip" data-a="order:" aria-pressed="${!E.gymFirst(c, S, d)}">Work first</button></div>` : ''}${c.work && !dis ? `<button class="btn quiet" data-a="off">${E.isWorkday(c, S, d) ? 'I’m off work this day' : 'I’m working this day'}</button>` : ''}</details>
   <div class="cols"><div>
-  <section class="panel challenge"><h2>${h(ch.title)}</h2><p>${h(ch.task)}</p><div class="row"><button class="btn ${x.challenge ? 'done' : ''}" data-a="t:challenge" aria-pressed="${!!x.challenge}" ${dis ? 'disabled' : ''}>${x.challenge ? 'Challenge beaten' : 'Mark as beaten'}</button><span class="dim">${h(c.projects[ch.focus].name)}</span></div></section>
   <section class="panel"><h2>Work</h2>${timerCard(d, x, dis)}
     ${uberCard(d, u, w, g('uber'))}</section>
+  ${countCard(x, w, dis)}
   </div><div>
   <section class="panel"><h2>Prayers</h2><div class="prayers">${E.PRAYERS.map(p => `<button class="pray ${x.prayers?.[p] ? 'on' : ''} ${p === nextP ? 'next' : ''}" data-a="p:${p}" aria-pressed="${!!x.prayers?.[p]}" ${dis ? 'disabled' : ''}><b>${E.PRAYER_NAMES[p]}</b><small>${E.hhmm(t[p])}</small></button>`).join('')}</div>${tick('t:tahajjud', x.tahajjud, 'Tahajjud', 'Bonus, +0.2', dis, 'gold')}</section>
   <section class="panel"><h2>Body and discipline</h2><div class="list">${tick('t:wake', x.wake, 'Up at 5:00 am', '', dis)}
@@ -110,10 +132,12 @@ function gateView() {
   const cur = Math.min(E.weekNo(c, c.end), Math.max(0, E.weekNo(c, today))), w = E.weekStatus(c, S, cur), g = c.gates[cur], gone = S.progress.gates?.[cur] || {};
   const v = t => t.unit === '$' ? `${cents(t.value)} of ${money(t.target)}` : `${n1(t.value)} of ${t.target}${t.unit}`;
   return `<h1>Week ${cur + 1}: ${h(g.title)}<small>${fmt(w.dates[0])} to ${fmt(w.dates[w.dates.length - 1])}</small></h1>
+  <h2 class="rowh">Challenges this week</h2><div class="reel" tabindex="0" role="list" aria-label="Challenges this week">${w.dates.map(d => { const ch = c.challenges[E.dayNo(c, d) - 1], ok = S.days[d]?.challenge; return `<article role="listitem" class="poster ${d === today ? 'cur' : ''}">${art(ch.focus)}<div><small>${d === today ? 'Today' : fmt(d, { weekday: 'long' })}</small><b>${h(ch.title)}</b>${ok ? '<em>Beaten</em>' : ''}</div></article>`; }).join('')}</div>
   <div class="cols"><div><section class="panel ${w.cleared ? 'win' : ''}"><h2>${w.cleared ? 'Gate cleared' : 'Clear every target to pass the gate'}</h2>${w.targets.map(t => `<div class="work"><div class="wh"><b>${h(t.label)}</b><span>${t.waived ? 'Boss beaten' : v(t)}</span></div>${bar(t.waived ? 1 : t.value / t.target, t.done ? 'ok' : '')}</div>`).join('')}</section>
-  <section class="panel"><h2>Weekly bonuses, +0.2 each</h2>${w.bonuses.map(b => `<p class="mark ${b.done ? 'on' : ''}">${h(b.label)}<span>${b.done ? 'Earned' : 'Open'}</span></p>`).join('')}</section></div>
+</div>
   <div><section class="panel"><h2>Milestones this week</h2><div class="list">${g.milestones.map((m, i) => tick(`ms:${cur}:${i}`, gone[i], m)).join('')}</div></section>
-  <section class="panel"><h2>Challenges this week</h2>${w.dates.map(d => { const ch = c.challenges[E.dayNo(c, d) - 1], ok = S.days[d]?.challenge; return `<p class="mark ${ok ? 'on' : ''} ${d === today ? 'cur' : ''}"><span class="wd">${fmt(d, { weekday: 'short' })}</span>${h(ch.title)}<span>${ok ? 'Beaten' : ''}</span></p>`; }).join('')}</section></div></div>
+  <section class="panel"><h2>Weekly bonuses, +0.2 each</h2>${w.bonuses.map(b => `<p class="mark ${b.done ? 'on' : ''}">${h(b.label)}<span>${b.done ? 'Earned' : 'Open'}</span></p>`).join('')}</section>
+  </div></div>
   <section class="panel"><h2>All nine gates</h2><ol class="gates">${c.gates.map((x, i) => { const s = E.weekStatus(c, S, i), cls = s.cleared ? 'win' : i < cur || today > c.end ? 'miss' : i === cur ? 'cur' : ''; return `<li class="${cls}"><b>${h(x.title)}</b><small>${fmt(s.dates[0], { day: 'numeric', month: 'short' })}. ${s.cleared ? 'Cleared' : cls === 'miss' ? `${s.targets.filter(t => t.done).length} of ${s.targets.length} targets` : i === cur ? 'In progress' : 'Locked'}</small></li>`; }).join('')}</ol></section>`;
 }
 
@@ -123,7 +147,7 @@ function bossView() {
     const body = b.type === 'steps' ? `<details data-k="${b.id}" ${openD.has(b.id) ? 'open' : ''}><summary>${s.parts.filter(p => p.value).length} of ${s.parts.length} steps</summary><div class="list">${s.parts.map((p, i) => tick(`step:${b.id}:${i}`, p.value, p.label)).join('')}</div></details>`
       : b.type === 'counts' ? s.parts.map(p => `<div class="count"><label for="n-${b.id}-${p.id}">${h(p.label)}</label><button class="btn quiet" data-a="cnt:${b.id}:${p.id}:${-p.step}" aria-label="Less">−</button><input id="n-${b.id}-${p.id}" type="number" inputmode="decimal" min="0" step="any" data-i="cnt:${b.id}:${p.id}" value="${p.value || ''}" placeholder="0"><button class="btn quiet" data-a="cnt:${b.id}:${p.id}:${p.step}" aria-label="More">+</button><span>of ${p.target}</span></div>`).join('')
       : `<p class="dim">${cents(s.parts[0].value)} of ${money(b.target)}${b.type === 'uber' ? `. ${s.parts[0].value >= b.bonusTarget ? 'Bonus target reached.' : `Bonus target ${money(b.bonusTarget)}.`} Counts everything you log on the Today page.` : '. Update your balance on the Money page.'}</p>`;
-    return `<section class="panel boss ${s.done ? 'win' : late ? 'danger' : ''}"><div class="wh"><h2>${h(b.name)}</h2><span>${s.done ? 'Defeated' : b.bonus ? 'Bonus boss' : late ? `Overdue since ${fmt(b.due)}` : left === 0 ? 'Due today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</span></div><div class="hp" role="img" aria-label="${pc(1 - s.pct)} health left"><i style="width:${(1 - s.pct) * 100}%"></i></div><p class="hpn">${s.done ? 'No health left' : `${pc(1 - s.pct)} health left`}</p>${body}</section>`; };
+    return `<section class="panel boss ${s.done ? 'win' : late ? 'danger' : ''}"><div class="bh">${art(b.id)}<h2>${h(b.name)}</h2></div><div class="wh"><span class="tag">${s.done ? 'Defeated' : b.bonus ? 'Bonus boss' : late ? `Overdue since ${fmt(b.due)}` : left === 0 ? 'Due today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</span><span class="hpn">${s.done ? 'No health left' : `${pc(1 - s.pct)} health left`}</span></div><div class="hp" role="img" aria-label="${pc(1 - s.pct)} health left"><i style="width:${(1 - s.pct) * 100}%"></i></div>${body}</section>`; };
   const n = c.bosses.filter(b => E.bossStatus(c, S, b).done).length;
   return `<h1>Bosses<small>${n} of ${c.bosses.length} defeated</small></h1><div class="cards">${c.bosses.map(card).join('')}</div>`;
 }
@@ -152,10 +176,10 @@ function moneyView() {
 /* ---------- status ---------- */
 function statusView(rep) {
   const st = E.stats(c, S, today), T = E.titles(c, S, today), iosTab = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
-  const hist = Object.fromEntries(rep.hist.map(x => [x.date, x])), rem = E.remindersFor(c, S, today < c.start ? c.start : today);
+  const rem = E.remindersFor(c, S, today < c.start ? c.start : today);
   return `<h1>${h(c.name)}<small>Rank ${rep.rank}. ${rep.streak} ${rep.streak === 1 ? 'day' : 'days'} running without a penalty, best ${rep.best}.</small></h1><div class="cols"><div>
   <section class="panel"><h2>Stats</h2>${Object.entries(st).map(([k, v]) => `<div class="stat"><b>${k}</b>${bar(v / 100)}<span>${v}</span></div>`).join('')}<p class="dim">Each stat is the share of its goals you have hit so far.</p></section>
-  <section class="panel"><h2>63 days</h2><div class="map">${E.allDates(c).map(d => { const x = hist[d], b = x?.base || 0; return `<button data-a="goto:${d}" class="${d === today ? 'cur' : ''} ${x && d < today && b < 0.5 ? 'miss' : ''}" style="--v:${b}" ${d > today ? 'disabled' : ''} aria-label="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}">${b ? n1(b) : ''}</button>`; }).join('')}</div></section>
+  <section class="panel"><h2>63 days</h2>${grid(rep)}</section>
   <section class="panel"><h2>Titles</h2>${T.map(t => `<div class="stat title ${t.got ? 'got' : ''}"><span><b>${h(t.name)}</b><small>${h(t.how)}</small></span>${bar(t.value / t.target, 'gold')}<span>${t.value}/${t.target}</span></div>`).join('')}</section></div>
   <div><section class="panel"><h2>Sync</h2><p>${syncLabel()}${DB.signedIn() ? ` as ${h(DB.email())}` : ''}.</p>${DB.sync.error ? `<p class="warn">${h(DB.sync.error)}</p>` : ''}
    ${!DB.cloud ? '<p class="dim">Add your Supabase details to config.js to sync your iPhone and PC and get reminders.</p>' : DB.signedIn() ? '<button class="btn quiet" data-a="signout">Sign out</button>' : signInForm()}</section>
@@ -168,14 +192,14 @@ function statusView(rep) {
    <h3>Your data</h3><div class="row"><button class="btn quiet" data-a="export">Download backup</button><label class="btn quiet file">Load a file<input type="file" accept=".json,application/json" data-i="file"></label></div>${msg.file ? `<p class="${msg.fileOk ? 'good' : 'warn'}">${h(msg.file)}</p>` : ''}</section></div></div>`;
 }
 const signInForm = () => `<form data-f="signin" class="form"><label class="field">Email<input name="email" type="email" autocomplete="username" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn">Sign in</button></form>${msg.auth ? `<p class="warn">${h(msg.auth)}</p>` : ''}`;
-const welcome = () => `<main class="welcome"><h1>Ascend 60</h1><p>63 days. 60 levels. Every goal you finish moves you up.</p>${stairs(1, 1)}
+const welcome = () => `<main class="welcome"><h1>Ascend 60</h1><p>63 days. 60 levels. Every goal you finish moves you up.</p>
   ${DB.cloud && !DB.signedIn() ? `<section class="panel"><h2>Sign in</h2>${signInForm()}</section>` : `<section class="panel"><h2>Load your plan</h2><p>Choose the private data file. It holds your goals, bosses and budget, and it stays out of the public code.</p><label class="btn file">Choose file<input type="file" accept=".json,application/json" data-i="file"></label>${msg.file ? `<p class="warn">${h(msg.file)}</p>` : ''}${DB.cloud ? `<p class="dim">${syncLabel()}. If you already loaded it on another device, it will appear here on its own.</p>${DB.sync.error ? `<p class="warn">${h(DB.sync.error)}</p>` : ''}` : ''}</section>`}</main>`;
 
 /* ---------- render and events ---------- */
 function render() {
   refresh(); if (!c) { root.innerHTML = welcome(); return; }
   const a = document.activeElement, key = a?.dataset?.a, ref = today < c.start ? E.addDays(c.start, -1) : today, rep = E.levelReport(c, S, ref);
-  root.innerHTML = `<div class="shell">${nav()}<div class="side">${hero(rep)}</div><main>${{ today: () => todayView(rep), gate: gateView, bosses: bossView, money: moneyView, status: () => statusView(rep) }[tab]()}</main></div>`;
+  root.innerHTML = `${nav()}<div class="shell">${hero(rep)}<main>${{ today: () => todayView(rep), gate: gateView, bosses: bossView, money: moneyView, status: () => statusView(rep) }[tab]()}</main></div>`;
   if (key) root.querySelector(`[data-a="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   const open = today >= c.start && today <= c.end ? E.dailyGoals(c, S, today).filter(g => !g.done).length : 0; navigator.setAppBadge?.(open).catch(() => {});
 }
@@ -187,6 +211,7 @@ const act = {
   y: k => setDay(E.addDays(today, -1), x => { if (k === 'isha') x.prayers = { ...x.prayers, isha: !x.prayers?.isha }; else x.bed = !x.bed; }),
   off: () => { const w = E.isWorkday(c, S, view); setDay(view, x => { x.off = w; }); },
   order: v => setDay(view, x => { x.gymFirst = !!v; }), gymdef: v => setConfig(x => { x.gymFirst = !!v; }),
+  app: (k, n) => setDay(view, x => { x.counts = { ...x.counts, [k]: Math.max(0, (x.counts?.[k] || 0) + +n) }; }),
   sleep: n => setDay(view, x => { x.sleepH = x.sleepH ? Math.min(12, Math.max(0, x.sleepH + +n)) : +n > 0 ? 6 : 0; }),
   pick: k => { projectPick = k; render(); },
   hrs: (k, n) => setDay(view, x => { x.hours = { ...x.hours }; x.hours[k] = Math.min(12, Math.max(0, Math.round(((x.hours[k] || 0) + n / 60) * 100) / 100)); }),
