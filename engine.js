@@ -170,22 +170,30 @@ export function bossStatus(c, S, b) {
 /* ---------- money ---------- */
 export const latestBalance = S => [...(S.progress?.balances || [])].sort((a, b) => a.date < b.date ? 1 : -1)[0] || null;
 export const budgetTotal = c => r2(c.budget.reduce((a, b) => a + b.monthly, 0));
-export function monthBudget(c, S, month) {
-  const tx = liveTx(S).filter(t => t.date.startsWith(month) && t.date >= c.start);
-  return c.budget.map(b => { const spent = r2(tx.filter(t => t.cat === b.id).reduce((a, t) => a + num(t.amount), 0)); return { ...b, spent, left: r2(b.monthly - spent) }; });
+// Budgets are monthly. When the challenge starts late in a month, those few days join the next month's budget.
+export function budgetMonth(c, date) {
+  const first = c.start.slice(0, 7), next = addDays(first + '-01', 32).slice(0, 7);
+  return +c.start.slice(8) > 15 && date.slice(0, 7) <= first ? next : date.slice(0, 7);
+}
+export const budgetMonths = c => [...new Set(allDates(c).map(d => budgetMonth(c, d)))];
+export function monthBudget(c, S, month, upTo = '9999') {
+  const tx = liveTx(S).filter(t => t.date >= c.start && t.date <= upTo && budgetMonth(c, t.date) === month);
+  return c.budget.map(b => { const mine = tx.filter(t => t.cat === b.id), spent = r2(mine.reduce((a, t) => a + num(t.amount), 0)), done = !!b.fixed && (mine.some(t => t.bill) || spent >= b.monthly);
+    return { ...b, spent, left: r2(b.monthly - spent), done, toCome: done ? 0 : Math.max(0, r2(b.monthly - spent)) }; });
 }
 export function projection(c, S, today) {
   const bal = latestBalance(S); if (!bal || !c.nextPayday) return null;
   let p = c.nextPayday, pays = 0;
   while (p <= bal.date) p = addDays(p, 14);
   for (; p <= c.end; p = addDays(p, 14)) pays++;
-  const perPay = r2(c.salaryFortnight - budgetTotal(c) / 2);
+  const pay = r2(pays * c.salaryFortnight), months = budgetMonths(c).filter(m => m >= budgetMonth(c, bal.date < c.start ? c.start : bal.date));
+  const bills = r2(months.reduce((a, m) => a + monthBudget(c, S, m, bal.date).reduce((z, b) => z + b.toCome, 0), 0));
   const paid = S.progress?.debtsPaid || {};
   const debts = r2(c.debts.filter(d => !paid[d.id] && d.due <= c.end).reduce((a, d) => a + d.amount, 0));
   const earned = sumDays(S, allDates(c).filter(d => d <= bal.date), x => x.uber);
   const uberLeft = r2(Math.max(0, c.uber.weekly * totalDays(c) / 7 - earned));
-  const end = r2(bal.amount + pays * perPay - debts + uberLeft);
-  return { bal, pays, perPay, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
+  const end = r2(bal.amount + pay - bills - debts + uberLeft);
+  return { bal, pays, pay, bills, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
 }
 
 /* ---------- office days and the day's timetable ---------- */
