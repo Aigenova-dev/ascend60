@@ -56,3 +56,4 @@ dialog{border:0;padding:44px 28px 28px;color:var(--ink);background:#123a55;width
 @media(max-width:380px){.gates{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1000px){.gates{grid-template-columns:repeat(9,minmax(0,1fr))}.gates li b{font-size:15px;overflow-wrap:normal}}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0 8px}.week button{border:2px solid transparent;border-radius:4px;background:var(--well);min-height:56px;padding:4px 0;min-width:0}.week .has{background:#22405f}.week [aria-pressed=true]{border-color:var(--sys)}.week small{display:block;font-size:13px;color:var(--soft);white-space:nowrap}.week b{font-size:15px}.form .two{grid-column:1/-1;margin-top:8px}.two .btn{flex:1;margin:0!important}.work form+.line{margin-top:12px}
+.plan summary{margin:-8px 0}.plan[open] summary{margin-bottom:6px}.plan .btn{margin-top:12px}.panel h3:first-of-type{margin-top:0}

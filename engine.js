@@ -187,32 +187,57 @@ export function projection(c, S, today) {
   return { bal, pays, perPay, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
 }
 
+/* ---------- office days and the day's timetable ---------- */
+export const isWorkday = (c, S, d) => !!c.work && (S.days[d]?.off != null ? !S.days[d].off : c.work.days.includes(dow(d)) && !(c.holidays || []).includes(d));
+export function dayPlan(c, S, d) {
+  const work = isWorkday(c, S, d), drive = c.driveDays.includes(dow(d)), gym = c.gymDays.includes(dow(d)), t = prayerTimes(c, d), wkend = [0, 6].includes(dow(d));
+  const focus = c.projects[c.challenges[dayNo(c, d) - 1].focus].name, out = [], add = (at, label) => out.push({ at, label });
+  add(300, t.fajr > 300 ? `Up and stretch. Fajr from ${hhmm(t.fajr)}` : 'Up, Fajr, stretch');
+  add(330, `1 hour on ${c.projects.visa.name}`);
+  if (work) {
+    add(390, `1 hour on ${focus}`); add(450, 'Get ready and travel'); add(c.work.start, `Office. Dhuhr from ${hhmm(t.dhuhr)}, Asr from ${hhmm(t.asr)}`);
+    const e = c.work.end;
+    if (gym) add(e + 30, 'Gym');
+    if (drive) add(e + (gym ? 105 : 30), 'Uber');
+    if (drive) add(1305, 'Dinner done, 30 min walk'); else { add(e + (gym ? 105 : 30), 'Dinner'); add(e + (gym ? 150 : 75), '30 min walk'); if (!gym) add(1185, 'Free, or catch up'); }
+  } else {
+    add(390, wkend ? (dow(d) === 6 ? '3 project hours, Derma Desk first' : '4 project hours, one on each') : `1 hour on ${focus}`);
+    if (gym) add(600, 'Gym'); if (drive) add(690, 'Uber, lunch into afternoon');
+    if (dow(d) === 0) add(990, 'Exercise or padel for the bonus');
+    add(1140, 'Dinner'); add(1185, '30 min walk');
+  }
+  add(t.maghrib, 'Maghrib'); add(t.isha, 'Isha'); add(bedTarget(c, d), 'In bed');
+  return out.sort((a, b) => a.at - b.at);
+}
+
 /* ---------- reminders ---------- */
 export function remindersFor(c, S, date) {
   if (date < c.start || date > c.end) return [];
   const x = day(S, date), t = prayerTimes(c, date), h = x.hours || {}, out = [], G = dailyGoals(c, S, date);
   const add = (key, group, at, title, body, skip) => { if (!skip && c.reminders?.[group] !== false) out.push({ key, group, at, title, body }); };
   const ch = c.challenges[dayNo(c, date) - 1], rep = levelReport(c, S, date), pen = rep.penalties[date], yday = addDays(date, -1);
+  const work = isWorkday(c, S, date), drive = c.driveDays.includes(dow(date)), gymDay = c.gymDays.includes(dow(date)), busy = work && drive;
   add('wake', 'morning', 300, `Day ${dayNo(c, date)}. Level ${rep.level}. Get up.`, `Fajr ${t.fajr > 300 ? `starts ${hhmm(t.fajr)}` : `ends ${hhmm(t.sunrise)}`}. Then 15 minutes of stretching.`, x.wake);
-  if (pen) add('penalty', 'morning', 390, 'Penalty quest', `${pen}. Skip it and you lose half a level.`, x.penaltyDone);
-  add('challenge', 'morning', 450, `Today: ${ch.title}`, ch.task, x.challenge);
+  if (pen) add('penalty', 'morning', 500, 'Penalty quest', `${pen}. Skip it and you lose half a level.`, x.penaltyDone);
+  add('visaAm', 'work', 332, `${c.projects.visa.name}: do the hour now`, work ? 'Finish it before the office and your evening is free.' : 'First thing, before the day fills up.', G.find(g => g.id === 'visa').done);
+  add('challenge', 'morning', 392, `Today: ${ch.title}`, ch.task, x.challenge);
   if (yday >= c.start) add('yesterday', 'morning', 480, 'Close yesterday', 'Isha or bedtime is not logged for yesterday. Log it if you did it.', day(S, yday).bed && day(S, yday).prayers?.isha);
   const ends = { fajr: t.sunrise, dhuhr: t.asr, asr: t.maghrib, maghrib: t.isha };
   for (const p of PRAYERS) {
     if (p !== 'fajr') add(p, 'prayers', t[p], `${PRAYER_NAMES[p]} has started`, ends[p] ? `Ends ${hhmm(ends[p])}.` : 'Pray, then straight to bed.', x.prayers?.[p]);
     if (ends[p]) add(p + '-last', 'prayers', ends[p] - (p === 'fajr' ? 25 : 30), `${PRAYER_NAMES[p]} ends in ${p === 'fajr' ? 25 : 30} minutes`, 'Not logged yet.', x.prayers?.[p]);
   }
-  if (c.driveDays.includes(dow(date))) { const u = uberPace(c, S, date), wkd = [0, 6].includes(dow(date)); add('uber', 'work', wkd ? 540 : 1035, 'Drive today', `$${Math.max(0, Math.ceil(u.due - u.earned))} gets you back on pace for the week.`, u.earned >= u.due); }
-  if (c.gymDays.includes(dow(date))) add('gym', 'work', 1020, 'Gym day', 'Three sessions clear the weekly gate.', x.gym);
-  add('visa', 'work', 1140, `${c.projects.visa.name}: ${Math.round(num(h.visa) * 60)} of 60 minutes`, 'Start the timer and finish the hour.', G.find(g => g.id === 'visa').done);
-  add('walk', 'evening', 1215, 'Walk now', '30 minutes after dinner.', x.walk);
+  if (c.driveDays.includes(dow(date))) { const u = uberPace(c, S, date); add('uber', 'work', work ? c.work.end + (gymDay ? 100 : 10) : 685, 'Drive today', `$${Math.max(0, Math.ceil(u.due - u.earned))} gets you back on pace for the week.`, u.earned >= u.due); }
+  if (gymDay) add('gym', 'work', work ? c.work.end + 5 : 595, 'Gym day', 'Three sessions clear the weekly gate.', x.gym);
+  add('visa', 'work', 1140, `${c.projects.visa.name}: ${Math.round(num(h.visa) * 60)} of 60 minutes`, 'Start the timer and finish the hour.', busy || G.find(g => g.id === 'visa').done);
+  add('walk', 'evening', busy ? 1305 : 1215, 'Walk now', '30 minutes after dinner.', x.walk);
   const open = G.filter(g => !g.done), base = dayScore(c, S, date).base;
   add('last', 'evening', 1290, `${open.length} ${open.length === 1 ? 'goal' : 'goals'} open`, base < 0.5 ? `You are at ${base}. Under 0.5 means a penalty quest tomorrow.` : `You are at ${base}. Still open: ${open.slice(0, 3).map(g => g.label).join(', ')}.`, !open.length);
   const bed = bedTarget(c, date); add('bed', 'evening', bed - 10, 'Bed in 10 minutes', `In bed by ${hhmm(bed)}. Up at 5.`, x.bed);
   if (dow(date) === 0) { const w = weekStatus(c, S, weekNo(c, date)), o = w.targets.filter(z => !z.done); add('gate', 'work', 600, o.length ? 'Last day for this gate' : 'Gate cleared', o.length ? `Still open: ${o.map(z => z.label).join(', ')}.` : 'Every weekly target is done.'); }
   const tomorrow = addDays(date, 1), paid = S.progress?.debtsPaid || {};
   for (const d of c.debts) if ((d.due === tomorrow || d.due === date) && !paid[d.id]) add('debt-' + d.id + (d.due === date ? '-0' : '-1'), 'money', 510, `${d.name} is due ${d.due === date ? 'today' : 'tomorrow'}`, `$${d.amount.toFixed(2)}`);
-  if (c.nextPayday && date >= c.nextPayday && diffDays(c.nextPayday, date) % 14 === 0) add('payday', 'money', 540, 'Payday', 'Move savings first, then update your balance.');
+  if (c.nextPayday && date >= c.nextPayday && diffDays(c.nextPayday, date) % 14 === 0) add('payday', 'money', 525, 'Payday', 'Move savings first, then update your balance.');
   return out.sort((a, b) => a.at - b.at);
 }
 export const dueReminders = (c, S, date, min, window = 20) => remindersFor(c, S, date).filter(r => min >= r.at && min < r.at + window);

@@ -29,6 +29,7 @@ Open the site, sign in, and load the private data file. It syncs to your other d
 - Tahajjud adds 0.2. Each weekly bonus adds 0.2.
 - Finish a day under 0.5 and the next day has a penalty quest. Skip it and you lose 0.5 of a level.
 - Uber passes for a day when you earn $60 that day or are on pace for the week. You can log earnings against any day of the current week.
+- Reminders and the daily plan work around office hours. Mark a day off on the Today page if you have leave.
 - You can edit a day for 48 hours, then it locks.
 - Beating the visa boss clears the daily visa hour. Beating a project boss clears its weekly target.
 - Takeaway over the weekly limit fails clean food until Monday.

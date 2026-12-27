@@ -81,6 +81,7 @@ function todayView(rep) {
   const t = E.prayerTimes(c, d), ch = c.challenges[E.dayNo(c, d) - 1], pen = rep.penalties[d], u = E.uberPace(c, S, d), w = E.weekStatus(c, S, E.weekNo(c, d)), take = E.takeoutIn(S, w.dates.filter(z => z <= d));
   const y = E.addDays(d, -1), yx = S.days[y] || {}, askY = d === today && y >= c.start && !(yx.bed && yx.prayers?.isha), isGym = c.gymDays.includes(E.dow(d));
   const setup = [!c.nextPayday && ['Set your next payday', 'Shows if you will reach your savings target', 'money'], DB.cloud && DB.pushSupported() && !pushOn && ['Turn on reminders', 'On this device', 'status'], /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && ['Add to your Home Screen', 'Needed for reminders on iPhone', 'status']].filter(Boolean);
+  const plan = E.dayPlan(c, S, d), nextUp = d === today ? plan.find(z => z.at > now.min) : null;
   const nextP = d === today ? E.PRAYERS.find(p => t[p] > now.min) : null;
   return `<div class="daynav"><button class="btn quiet" data-a="day:-1" ${d <= c.start ? 'disabled' : ''} aria-label="Previous day">‹</button><h1>${d === today ? 'Today' : fmt(d, { weekday: 'long' })}<small>${fmt(d, { day: 'numeric', month: 'long' })}</small></h1><button class="btn quiet" data-a="day:1" ${d >= lim ? 'disabled' : ''} aria-label="Next day">›</button></div>
   ${today < c.start ? `<p class="note">This is a preview of day 1. Logging opens on ${fmt(c.start)}.</p>` : dis ? '<p class="note">Days lock after 48 hours. This one is read-only.</p>' : ''}
@@ -88,6 +89,7 @@ function todayView(rep) {
   <section class="score"><div class="sh"><b>${n1(sc.base)}${sc.bonus ? ` <em>+${sc.bonus}</em>` : ''}</b><span>of 1 level earned</span></div><div class="dbar"><i style="width:${sc.base * 100}%"></i><u></u></div><p>${sc.base >= 1 ? 'Full level earned.' : sc.base >= 0.5 ? 'Past the penalty line.' : 'Finish under the halfway line and tomorrow brings a penalty quest.'}</p></section>
   ${pen ? `<section class="panel danger"><h2>Penalty quest</h2>${tick('t:penaltyDone', x.penaltyDone, pen, x.penaltyDone ? 'Paid.' : 'Skip it and you lose half a level.', dis)}</section>` : ''}
   ${askY ? `<section class="panel"><h2>Close yesterday</h2><div class="grid2">${tick('y:isha', yx.prayers?.isha, 'Isha', fmt(y))}${tick('y:bed', yx.bed, `In bed by ${E.hhmm(E.bedTarget(c, y))}`, fmt(y))}</div></section>` : ''}
+  <details class="panel plan" data-k="plan" ${openD.has('plan') ? 'open' : ''}><summary>${nextUp ? `Next: ${E.hhmm(nextUp.at)}, ${h(nextUp.label)}` : 'Plan for the day'}</summary>${plan.map(z => `<p class="mark ${z === nextUp ? 'cur' : ''}"><span class="wd">${E.hhmm(z.at)}</span>${h(z.label)}</p>`).join('')}${c.work && !dis ? `<button class="btn quiet" data-a="off">${E.isWorkday(c, S, d) ? 'I’m off work this day' : 'I’m working this day'}</button>` : ''}</details>
   <div class="cols"><div>
   <section class="panel challenge"><h2>${h(ch.title)}</h2><p>${h(ch.task)}</p><div class="row"><button class="btn ${x.challenge ? 'done' : ''}" data-a="t:challenge" aria-pressed="${!!x.challenge}" ${dis ? 'disabled' : ''}>${x.challenge ? 'Challenge beaten' : 'Mark as beaten'}</button><span class="dim">${h(c.projects[ch.focus].name)}</span></div></section>
   <section class="panel"><h2>Work</h2>${timerCard(d, x, dis)}
@@ -160,7 +162,7 @@ function statusView(rep) {
   <section class="panel"><h2>Reminders</h2>${!DB.cloud || !DB.signedIn() ? '<p>Sign in to sync first, then turn reminders on here.</p>' : iosTab ? '<p>On iPhone, tap Share, then Add to Home Screen. Open Ascend 60 from there and come back to this page.</p>' : !DB.pushSupported() ? '<p>This browser can’t show reminders.</p>' : `<p>${pushOn ? 'On for this device.' : 'Off for this device.'}</p><button class="btn" data-a="push">${pushOn ? 'Send a test' : 'Turn on reminders'}</button>`}${msg.push ? `<p class="${msg.pushOk ? 'good' : 'warn'}">${h(msg.push)}</p>` : ''}
    <div class="chips" role="group" aria-label="Reminder types">${[['morning', 'Morning'], ['prayers', 'Prayers'], ['work', 'Work and gym'], ['evening', 'Evening'], ['money', 'Money']].map(([k, l]) => `<button class="chip" data-a="rem:${k}" aria-pressed="${c.reminders?.[k] !== false}">${l}</button>`).join('')}</div>
    <details data-k="rem" ${openD.has('rem') ? 'open' : ''}><summary>${rem.length} still set for ${today < c.start ? 'day 1' : 'today'}</summary>${rem.map(r => `<p class="mark"><span class="wd">${E.hhmm(r.at)}</span>${h(r.title)}</p>`).join('')}</details></section>
-  <section class="panel"><h2>Settings</h2><h3>Driving days</h3><div class="chips">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => `<button class="chip" data-a="drive:${i}" aria-pressed="${c.driveDays.includes(i)}">${l}</button>`).join('')}</div>
+  <section class="panel"><h2>Settings</h2>${c.work ? `<h3>Office days, ${E.hhmm(c.work.start)} to ${E.hhmm(c.work.end)}</h3><div class="chips">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => `<button class="chip" data-a="office:${i}" aria-pressed="${c.work.days.includes(i)}">${l}</button>`).join('')}</div>` : ''}<h3>Driving days</h3><div class="chips">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => `<button class="chip" data-a="drive:${i}" aria-pressed="${c.driveDays.includes(i)}">${l}</button>`).join('')}</div>
    <h3>Asr time</h3><div class="chips"><button class="chip" data-a="asr:1" aria-pressed="${c.asrShadow !== 2}">Standard</button><button class="chip" data-a="asr:2" aria-pressed="${c.asrShadow === 2}">Hanafi</button></div>
    <h3>Your data</h3><div class="row"><button class="btn quiet" data-a="export">Download backup</button><label class="btn quiet file">Load a file<input type="file" accept=".json,application/json" data-i="file"></label></div>${msg.file ? `<p class="${msg.fileOk ? 'good' : 'warn'}">${h(msg.file)}</p>` : ''}</section></div></div>`;
 }
@@ -182,6 +184,7 @@ const act = {
   tab: k => { tab = k; view = null; confirmId = null; msg = {}; render(); scrollTo(0, 0); }, day: n => { uberDay = null; view = E.addDays(view, +n); render(); }, goto: d => { uberDay = null; tab = 'today'; view = d; render(); scrollTo(0, 0); },
   t: k => setDay(view, x => { x[k] = !x[k]; }), p: k => setDay(view, x => { x.prayers = { ...x.prayers, [k]: !x.prayers?.[k] }; }),
   y: k => setDay(E.addDays(today, -1), x => { if (k === 'isha') x.prayers = { ...x.prayers, isha: !x.prayers?.isha }; else x.bed = !x.bed; }),
+  off: () => { const w = E.isWorkday(c, S, view); setDay(view, x => { x.off = w; }); },
   sleep: n => setDay(view, x => { x.sleepH = x.sleepH ? Math.min(12, Math.max(0, x.sleepH + +n)) : +n > 0 ? 6 : 0; }),
   pick: k => { projectPick = k; render(); },
   hrs: (k, n) => setDay(view, x => { x.hours = { ...x.hours }; x.hours[k] = Math.min(12, Math.max(0, Math.round(((x.hours[k] || 0) + n / 60) * 100) / 100)); }),
@@ -194,6 +197,7 @@ const act = {
   debt: id => setProgress(p => { p.debtsPaid = { ...p.debtsPaid, [id]: !p.debtsPaid?.[id] }; }),
   bill: id => { const b = E.monthBudget(c, S, today.slice(0, 7)).find(x => x.id === id); addTx({ date: today, amount: b.left, cat: id, account: c.accounts[0] }); toast(`${b.name} marked paid`); },
   deltx: id => { if (confirmId !== id) { confirmId = id; render(); return; } confirmId = null; const t = S.tx.find(x => x.id === id); mutate(() => DB.save('tx', id, { ...t, deleted: true })); toast('Spending deleted'); },
+  office: i => setConfig(x => { x.work.days = x.work.days.includes(+i) ? x.work.days.filter(d => d !== +i) : [...x.work.days, +i]; }),
   drive: i => setConfig(x => { x.driveDays = x.driveDays.includes(+i) ? x.driveDays.filter(d => d !== +i) : [...x.driveDays, +i]; }), asr: n => setConfig(x => { x.asrShadow = +n; }),
   rem: k => setConfig(x => { x.reminders = { ...x.reminders, [k]: x.reminders?.[k] === false }; }),
   push: async () => { msg.push = 'Turning on'; msg.pushOk = true; render(); try { await DB.enablePush(); pushOn = true; msg.push = 'Done. A test reminder is on its way.'; } catch (e) { msg.push = e.message; msg.pushOk = false; } render(); },
