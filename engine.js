@@ -162,13 +162,47 @@ export function bossStatus(c, S, b) {
   if (b.type === 'steps') parts = b.steps.map((s, i) => ({ label: s, value: p.steps?.[i] ? 1 : 0, target: 1 }));
   else if (b.type === 'counts') parts = b.counts.map(k => ({ ...k, value: num(p.counts?.[k.id]) }));
   else if (b.type === 'uber') parts = [{ label: 'Earned', value: sumDays(S, all, x => x.uber), target: b.target, unit: '$' }];
-  else if (b.type === 'savings') parts = [{ label: 'Balance', value: num(latestBalance(S)?.amount), target: b.target, unit: '$' }];
+  else if (b.type === 'savings') parts = [{ label: 'Balance', value: num(accountBalance(c, S, c.accounts[0], '9999').amount), target: b.target, unit: '$' }];
   const pct = parts.reduce((a, x) => a + clamp(x.value / x.target), 0) / parts.length;
   return { parts, pct, done: pct >= 0.9999 };
 }
 
 /* ---------- money ---------- */
-export const latestBalance = S => [...(S.progress?.balances || [])].sort((a, b) => a.date < b.date ? 1 : -1)[0] || null;
+// Every entry is money out (the default), money in, or a move between accounts.
+export const typeOf = t => t.type || 'out';
+export const entryTime = t => t.at ? Date.parse(t.at) : parseInt(String(t.id).slice(0, 8), 36) || 0;
+// The newest balance you set for an account is the truth. Only entries after it change the number.
+export function accountBalance(c, S, acc, today) {
+  const snap = (S.progress?.balances || []).filter(b => (b.account || c.accounts[0]) === acc && b.date <= today)
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))[0];
+  const counts = t => t.date <= today && (!snap || t.date > snap.date || (t.date === snap.date && !!snap.at && entryTime(t) > Date.parse(snap.at)));
+  let amount = num(snap?.amount), n = 0;
+  for (const t of liveTx(S)) { if (!counts(t)) continue; const k = typeOf(t), a = num(t.amount);
+    if (t.account === acc) { amount += k === 'in' ? a : -a; n++; } if (k === 'move' && t.to === acc) { amount += a; n++; } }
+  return { account: acc, amount: r2(amount), set: !!snap, used: !!snap || n > 0, since: snap?.date || null };
+}
+export const accountsNow = (c, S, today) => c.accounts.map(a => accountBalance(c, S, a, today));
+export const totalMoney = (c, S, today) => r2(accountsNow(c, S, today).reduce((a, x) => a + x.amount, 0));
+export function flow(c, S, month, today = '9999') {
+  const tx = liveTx(S).filter(t => t.date >= c.start && t.date <= today && budgetMonth(c, t.date) === month), sum = k => r2(tx.filter(t => typeOf(t) === k).reduce((a, t) => a + num(t.amount), 0));
+  return { in: sum('in'), out: sum('out'), net: r2(sum('in') - sum('out')) };
+}
+export function activityDays(S, only) {
+  const m = new Map(); for (const t of liveTx(S)) if (!only || typeOf(t) === only) m.set(t.date, [...(m.get(t.date) || []), t]);
+  const sum = (l, k) => r2(l.filter(t => typeOf(t) === k).reduce((a, t) => a + num(t.amount), 0));
+  return [...m].sort((a, b) => a[0] < b[0] ? 1 : -1).map(([date, l]) => ({ date, items: l.sort((a, b) => entryTime(b) - entryTime(a)), in: sum(l, 'in'), out: sum(l, 'out') }));
+}
+/* paydays: every 14 days from the one you set */
+const gotPaid = (c, S, p) => liveTx(S).some(t => typeOf(t) === 'in' && t.cat === 'salary' && t.date >= addDays(p, -4) && t.date < addDays(p, 10))
+  || (S.progress?.balances || []).some(b => (b.account || c.accounts[0]) === c.accounts[0] && b.date > p);
+export function paydays(c) { const out = []; if (c.nextPayday) for (let p = c.nextPayday; p <= c.end; p = addDays(p, 14)) out.push(p); return out; }
+export const salaryDue = (c, S, today) => paydays(c).filter(p => p <= today && !gotPaid(c, S, p)).pop() || null;
+export const comingPayday = (c, S, today) => paydays(c).find(p => p >= today && !gotPaid(c, S, p)) || null;
+export function untilPayday(c, S, today) {
+  const p = comingPayday(c, S, today); if (!p || p === today) return null; const paid = S.progress?.debtsPaid || {};
+  const debts = r2(c.debts.filter(d => !paid[d.id] && d.due < p).reduce((a, d) => a + d.amount, 0)), days = diffDays(today, p), have = r2(totalMoney(c, S, today) - debts);
+  return { payday: p, days, debts, have, perDay: r2(Math.max(0, have) / days) };
+}
 export const budgetTotal = c => r2(c.budget.reduce((a, b) => a + b.monthly, 0));
 // Budgets are monthly. When the challenge starts late in a month, those few days join the next month's budget.
 export function budgetMonth(c, date) {
@@ -182,18 +216,16 @@ export function monthBudget(c, S, month, upTo = '9999') {
     return { ...b, spent, left: r2(b.monthly - spent), done, toCome: done ? 0 : Math.max(0, r2(b.monthly - spent)) }; });
 }
 export function projection(c, S, today) {
-  const bal = latestBalance(S); if (!bal || !c.nextPayday) return null;
-  let p = c.nextPayday, pays = 0;
-  while (p <= bal.date) p = addDays(p, 14);
-  for (; p <= c.end; p = addDays(p, 14)) pays++;
-  const pay = r2(pays * c.salaryFortnight), months = budgetMonths(c).filter(m => m >= budgetMonth(c, bal.date < c.start ? c.start : bal.date));
-  const bills = r2(months.reduce((a, m) => a + monthBudget(c, S, m, bal.date).reduce((z, b) => z + b.toCome, 0), 0));
-  const paid = S.progress?.debtsPaid || {};
-  const debts = r2(c.debts.filter(d => !paid[d.id] && d.due <= c.end).reduce((a, d) => a + d.amount, 0));
-  const earned = sumDays(S, allDates(c).filter(d => d <= bal.date), x => x.uber);
-  const uberLeft = r2(Math.max(0, c.uber.weekly * totalDays(c) / 7 - earned));
-  const end = r2(bal.amount + pay - bills - debts + uberLeft);
-  return { bal, pays, pay, bills, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
+  if (!c.nextPayday || !accountsNow(c, S, today).some(a => a.used)) return null;
+  const have = totalMoney(c, S, today), pays = paydays(c).filter(p => !gotPaid(c, S, p) && (p >= today || p === salaryDue(c, S, today))).length, pay = r2(pays * c.salaryFortnight);
+  const from = budgetMonth(c, today < c.start ? c.start : today), bills = r2(budgetMonths(c).filter(m => m >= from).reduce((a, m) => a + monthBudget(c, S, m, today).reduce((z, b) => z + b.toCome, 0), 0));
+  const paid = S.progress?.debtsPaid || {}, debts = r2(c.debts.filter(d => !paid[d.id] && d.due <= c.end).reduce((a, d) => a + d.amount, 0)), u = uberMoney(c, S);
+  const uberLeft = r2(Math.max(0, Math.max(c.uber.weekly * totalDays(c) / 7, u.earned) - u.banked)), end = r2(have + pay - bills - debts + uberLeft);
+  return { have, pays, pay, bills, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
+}
+export function uberMoney(c, S) {
+  const earned = sumDays(S, allDates(c), x => x.uber), banked = r2(liveTx(S).filter(t => typeOf(t) === 'in' && t.cat === 'uber').reduce((a, t) => a + num(t.amount), 0));
+  return { earned, banked, waiting: r2(Math.max(0, earned - banked)) };
 }
 
 /* ---------- office days and the day's timetable ---------- */
@@ -274,11 +306,7 @@ export function streakOf(c, S, id, today) {
     if (a === 'no') { now++; total++; best = Math.max(best, now); } else if (a === 'yes') now = 0; else if (d < today) missed++; }
   return { now, best, total, missed };
 }
-/* ---------- spending by day, newest first ---------- */
-export function spendDays(S) {
-  const m = new Map(); for (const t of liveTx(S)) m.set(t.date, [...(m.get(t.date) || []), t]);
-  return [...m].sort((a, b) => a[0] < b[0] ? 1 : -1).map(([date, items]) => ({ date, items: items.sort((a, b) => a.id < b.id ? 1 : -1), total: r2(items.reduce((a, t) => a + num(t.amount), 0)) }));
-}
+export const spentOn = (S, dates) => r2(liveTx(S).filter(t => typeOf(t) === 'out' && dates.includes(t.date)).reduce((a, t) => a + num(t.amount), 0));
 
 /* ---------- titles ---------- */
 export function titles(c, S, today) {

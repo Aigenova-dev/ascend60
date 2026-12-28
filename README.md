@@ -36,6 +36,10 @@ Open the site, sign in, and load the private data file. It syncs to your other d
 - Beating the visa boss clears the daily visa hour. Beating a project boss clears its weekly target.
 - Takeaway over the weekly limit fails clean food until Monday.
 
+## Money
+- Each account has a balance. Expenses, bills and debt repayments lower it, income raises it, transfers move it.
+- Setting a balance corrects an account. Entries added after that change it.
+
 ## Power BI
 Query the views `v_days` and `v_transactions`.
 
