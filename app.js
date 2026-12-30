@@ -53,7 +53,7 @@ const art = k => { const [a, b, m] = scenes[k] || scenes.omer; return `<svg clas
 const shade = v => v >= 0.95 ? 4 : v >= 0.75 ? 3 : v >= 0.5 ? 2 : v > 0 ? 1 : 0;
 function grid(rep) {
   const hist = Object.fromEntries(rep.hist.map(x => [x.date, x]));
-  return `<div class="graph"><div class="gd" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span><span>Sun</span></div><div class="gg">${E.allDates(c).map(d => { const x = hist[d], b = x?.base || 0; return `<button data-a="goto:${d}" class="q${shade(b)} ${d === today ? 'cur' : ''} ${x && d < today && b < 0.5 ? 'miss' : ''}" ${d > today ? 'disabled' : ''} title="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}" aria-label="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}"></button>`; }).join('')}</div></div>
+  return `<div class="graph"><div class="gd" aria-hidden="true">${[0, 2, 4, 6].map(i => `<span>${fmt(E.addDays(c.start, i), { weekday: 'short' })}</span>`).join('')}</div><div class="gg">${E.allDates(c).map(d => { const x = hist[d], b = x?.base || 0; return `<button data-a="goto:${d}" class="q${shade(b)} ${d === today ? 'cur' : ''} ${x && d < today && b < 0.5 ? 'miss' : ''}" ${d > today ? 'disabled' : ''} title="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}" aria-label="${fmt(d)}: ${x ? n1(x.base) : 'not yet'}"></button>`; }).join('')}</div></div>
   <div class="legend"><span>${rep.hist.filter(x => x.base >= 0.5).length} of 63 days past the line</span><span>Less <i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i> More</span></div>`;
 }
 const syncLabel = () => ({ local: 'Saved on this device only', saved: 'Synced', syncing: 'Syncing', offline: 'Offline, saved on this device', signedOut: 'Sign in to sync' }[DB.sync.state]);

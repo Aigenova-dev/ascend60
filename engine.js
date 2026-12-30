@@ -215,10 +215,12 @@ export function monthBudget(c, S, month, upTo = '9999') {
   return c.budget.map(b => { const mine = tx.filter(t => t.cat === b.id), spent = r2(mine.reduce((a, t) => a + num(t.amount), 0)), done = !!b.fixed && (mine.some(t => t.bill) || spent >= b.monthly);
     return { ...b, spent, left: r2(b.monthly - spent), done, toCome: done ? 0 : Math.max(0, r2(b.monthly - spent)) }; });
 }
+// When the challenge ends early in a month, only that share of the month's budget belongs to it.
+const monthShare = (c, m) => m !== c.end.slice(0, 7) ? 1 : +c.end.slice(8) / diffDays(m + '-01', addDays(m + '-01', 32).slice(0, 7) + '-01');
 export function projection(c, S, today) {
   if (!c.nextPayday || !accountsNow(c, S, today).some(a => a.used)) return null;
   const have = totalMoney(c, S, today), pays = paydays(c).filter(p => !gotPaid(c, S, p) && (p >= today || p === salaryDue(c, S, today))).length, pay = r2(pays * c.salaryFortnight);
-  const from = budgetMonth(c, today < c.start ? c.start : today), bills = r2(budgetMonths(c).filter(m => m >= from).reduce((a, m) => a + monthBudget(c, S, m, today).reduce((z, b) => z + b.toCome, 0), 0));
+  const from = budgetMonth(c, today < c.start ? c.start : today), bills = r2(budgetMonths(c).filter(m => m >= from).reduce((a, m) => a + monthShare(c, m) * monthBudget(c, S, m, today).reduce((z, b) => z + b.toCome, 0), 0));
   const paid = S.progress?.debtsPaid || {}, debts = r2(c.debts.filter(d => !paid[d.id] && d.due <= c.end).reduce((a, d) => a + d.amount, 0)), u = uberMoney(c, S);
   const uberLeft = r2(Math.max(0, Math.max(c.uber.weekly * totalDays(c) / 7, u.earned) - u.banked)), end = r2(have + pay - bills - debts + uberLeft);
   return { have, pays, pay, bills, debts, uberLeft, end, gap: r2(end - c.savingsTarget) };
@@ -291,7 +293,7 @@ export function remindersFor(c, S, date) {
   const open = G.filter(g => !g.done), base = dayScore(c, S, date).base;
   add('last', 'evening', 1290, `${open.length} ${open.length === 1 ? 'goal' : 'goals'} open`, base < 0.5 ? `You are at ${base}. Under 0.5 means a penalty quest tomorrow.` : `You are at ${base}. Still open: ${open.slice(0, 3).map(g => g.label).join(', ')}.`, !open.length);
   const bed = bedTarget(c, date); add('bed', 'evening', bed - 10, 'Bed in 10 minutes', `In bed by ${hhmm(bed)}. Up at 5.`, x.bed);
-  if (dow(date) === 0) { const w = weekStatus(c, S, weekNo(c, date)), o = w.targets.filter(z => !z.done); add('gate', 'work', 600, o.length ? 'Last day for this gate' : 'Gate cleared', o.length ? `Still open: ${o.map(z => z.label).join(', ')}.` : 'Every weekly target is done.'); }
+  if (diffDays(c.start, date) % 7 === 6 || date === c.end) { const w = weekStatus(c, S, weekNo(c, date)), o = w.targets.filter(z => !z.done); add('gate', 'work', 600, o.length ? 'Last day for this gate' : 'Gate cleared', o.length ? `Still open: ${o.map(z => z.label).join(', ')}.` : 'Every weekly target is done.'); }
   const tomorrow = addDays(date, 1), paid = S.progress?.debtsPaid || {};
   for (const d of c.debts) if ((d.due === tomorrow || d.due === date) && !paid[d.id]) add('debt-' + d.id + (d.due === date ? '-0' : '-1'), 'money', 510, `${d.name} is due ${d.due === date ? 'today' : 'tomorrow'}`, `$${d.amount.toFixed(2)}`);
   if (c.nextPayday && date >= c.nextPayday && diffDays(c.nextPayday, date) % 14 === 0) add('payday', 'money', 525, 'Payday', 'Move savings first, then update your balance.');

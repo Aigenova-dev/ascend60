@@ -34,7 +34,7 @@ Open the site, sign in, and load the private data file. It syncs to your other d
 - Weekly counts (such as applications) are logged on Today and count towards the gate.
 - You can edit a day for 48 hours, then it locks.
 - Beating the visa boss clears the daily visa hour. Beating a project boss clears its weekly target.
-- Takeaway over the weekly limit fails clean food until Monday.
+- Takeaway over the weekly limit fails clean food until the next week starts.
 
 ## Money
 - Each account has a balance. Expenses, bills and debt repayments lower it, income raises it, transfers move it.
