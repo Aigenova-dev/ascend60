@@ -106,7 +106,8 @@ export function dayScore(c, S, date) {
 export function weekStatus(c, S, w) {
   const dates = weekDates(c, w), last = dates[dates.length - 1], hrs = k => sumDays(S, dates, x => x.hours?.[k]);
   const t = [{ id: 'gym', label: 'Gym sessions', value: dates.filter(d => day(S, d).gym).length, target: 3, unit: '' }];
-  for (const [k, p] of Object.entries(c.projects)) if (p.weekly) t.push({ id: k, label: p.name, value: hrs(k), target: p.weekly, unit: 'h', waived: bossDown(S, k, last) });
+  // A config can set different project hours for one week, for example a launch week.
+  for (const [k, p] of Object.entries(c.projects)) { const hours = c.weekTargets?.[w]?.[k] ?? p.weekly; if (hours) t.push({ id: k, label: p.name, value: hrs(k), target: hours, unit: 'h', waived: bossDown(S, k, last) }); }
   for (const k of c.counts || []) t.push({ id: k.id, label: k.name, value: sumDays(S, dates, x => x.counts?.[k.id]), target: k.weekly, unit: '', count: true });
   const uber = sumDays(S, dates, x => x.uber);
   t.push({ id: 'uber', label: 'Uber earnings', value: uber, target: c.uber.weekly, unit: '$' });
@@ -234,7 +235,7 @@ export function uberMoney(c, S) {
 export const isWorkday = (c, S, d) => !!c.work && (S.days[d]?.off != null ? !S.days[d].off : c.work.days.includes(dow(d)) && !(c.holidays || []).includes(d));
 export const gymFirst = (c, S, d) => c.gymDays.includes(dow(d)) && !!(S.days[d]?.gymFirst ?? c.gymFirst);
 export function dayPlan(c, S, d) {
-  const work = isWorkday(c, S, d), drive = c.driveDays.includes(dow(d)), gym = c.gymDays.includes(dow(d)), t = prayerTimes(c, d), wkend = [0, 6].includes(dow(d));
+  const work = isWorkday(c, S, d), drive = c.driveDays.includes(dow(d)), gym = c.gymDays.includes(dow(d)), t = prayerTimes(c, d), wkend = [0, 6].includes(dow(d)), push = !!c.weekTargets?.[weekNo(c, d)];
   const focus = c.projects[c.challenges[dayNo(c, d) - 1].focus].name, out = [], add = (at, label) => out.push({ at, label });
   add(300, t.fajr > 300 ? `Up and stretch. Fajr from ${hhmm(t.fajr)}` : 'Up, Fajr, stretch');
   const visa = `1 hour on ${c.projects.visa.name}`, first = gymFirst(c, S, d);
@@ -245,7 +246,7 @@ export function dayPlan(c, S, d) {
       if (drive) { add(e + 90, `Uber. The hour on ${focus} won't fit tonight, so catch up later this week`); add(1305, 'Dinner done, 30 min walk'); }
       else { add(e + 90, `1 hour on ${focus}`); add(e + 150, 'Dinner'); add(e + 180, '30 min walk'); }
     } else {
-      add(420, visa); add(480, dow(d) === 6 ? '3 project hours, Derma Desk first' : `1 hour on ${focus}`);
+      add(420, visa); add(480, dow(d) === 6 ? `3 project hours, ${focus} first` : `1 hour on ${focus}`);
       if (drive) add(690, 'Uber, lunch into afternoon'); add(1140, 'Dinner'); add(1185, '30 min walk');
     }
   } else add(330, visa);
@@ -256,8 +257,8 @@ export function dayPlan(c, S, d) {
     if (drive) add(e + (gym ? 105 : 30), 'Uber');
     if (drive) add(1305, 'Dinner done, 30 min walk'); else { add(e + (gym ? 105 : 30), 'Dinner'); add(e + (gym ? 150 : 75), '30 min walk'); if (!gym) add(1185, c.counts?.length ? 'Job applications' : 'Free, or catch up'); }
   } else {
-    add(390, wkend ? (dow(d) === 6 ? '3 project hours, Derma Desk first' : '4 project hours, one on each') : `1 hour on ${focus}`);
-    if (!wkend && c.counts?.length) add(570, 'Job applications');
+    add(390, wkend ? (dow(d) === 6 ? `3 project hours, ${focus} first` : push ? `4 project hours on ${focus}` : '4 project hours, one on each') : push ? `5 hours on ${focus}, with breaks` : `1 hour on ${focus}`);
+    if (!wkend && c.counts?.length) add(push ? 750 : 570, 'Job applications');
     if (gym) add(600, 'Gym'); if (drive) add(690, 'Uber, lunch into afternoon');
     if (dow(d) === 0) add(990, 'Exercise or padel for the bonus');
     add(1140, 'Dinner'); add(1185, '30 min walk');
